@@ -17,11 +17,12 @@
 
 ## 权限与隐私安全披露（插件市场上架说明）
 
-- **声明权限**：`ui:commands`、`ui:navigation`、`ui:notices`、`ui:panels`、`storage`。
-- **网络访问范围（`networkHosts`）**：仅声明 `127.0.0.1` 与 `localhost`，只用于连接用户主动在本机启动的可选桥接服务；**零外网请求、零遥测上报、零第三方 CDN 依赖**。
-- **路径与渲染安全**：
+- **声明权限**：`ui:commands`、`ui:navigation`、`ui:notices`、`ui:panels`、`storage`、`network`。
+- **网络访问范围（`networkHosts`）**：仅声明 `127.0.0.1` 与 `localhost`，全部请求均通过宿主 `context.network.fetch(..., { transport: "direct" })` 发起，只用于连接用户主动在本机启动的可选桥接服务；**零外网请求、零遥测上报、零第三方 CDN 依赖**。
+- **路径与来源安全**：
   - 插件代码严格校验 `bridge_url` 仅允许本机回环地址。
-  - 本地桥接服务强制绑定 `127.0.0.1`，所有文件请求均经过路径穿越校验（拦截 `..`、空字节与目录逃逸）。
+  - 本地桥接服务强制绑定 `127.0.0.1`，默认仅放行本机回环、`edgeever://` 与 `https://*.edgeever.org` 来源（拒绝未授权的第三方网页跨域读取），自托管域名可通过 `--allow-origin` 显式授权。
+  - 所有文件请求均经过原始 URL 与 `resolveSafeSubpath` 双重路径穿越校验（拦截 `..`、编码斜杠、空字节与目录逃逸）。
   - Web 壁纸使用受限 `sandbox` 隔离且禁止拦截工作区鼠标事件。
 
 ## 使用方法
@@ -63,8 +64,8 @@ npm run dev
 
 ```bash
 npm run bridge
-# 如需手动指定目录：
-node scripts/bridge-server.mjs --dir "D:\SteamLibrary\steamapps\workshop\content\431960"
+# 如需手动指定目录或放行自托管 EdgeEver 域名：
+node scripts/bridge-server.mjs --dir "D:\SteamLibrary\steamapps\workshop\content\431960" --allow-origin "https://your-edgeever.example.com"
 ```
 
 启动后在插件面板点击 **「连接本地桥接」**（或自动模式下重启 EdgeEver 即可自动连接）。

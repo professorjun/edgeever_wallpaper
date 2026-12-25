@@ -111,6 +111,11 @@ export interface PluginPanelMountContext {
   close(): void;
 }
 
+export type PluginNetworkFetch = (
+  input: string,
+  init?: RequestInit & { transport?: "direct" | "public" },
+) => Promise<Response>;
+
 export interface PluginContext {
   pluginId: string;
   commands: {
@@ -131,6 +136,9 @@ export interface PluginContext {
     get<T = unknown>(key: string): Promise<T | null>;
     set<T = unknown>(key: string, value: T): Promise<void>;
     remove(key: string): Promise<void>;
+  };
+  network?: {
+    fetch: PluginNetworkFetch;
   };
   events: {
     on(event: "settings.changed", handler: (payload: { key: string }) => void): () => void;

@@ -2,13 +2,15 @@ import http from "node:http";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createBridgeServer,
+  isAllowedOrigin,
   parseByteRange,
   parseLibraryFoldersVdf,
   resolveSafeSubpath,
 } from "../scripts/bridge-server.mjs";
+import { checkBridgeHealth, fetchBridgeWallpapers } from "../src/bridge-source";
 
 describe("bridge-server helpers", () => {
   it("extracts paths from Steam libraryfolders.vdf", () => {
@@ -40,6 +42,16 @@ describe("bridge-server helpers", () => {
     expect(parseByteRange("bytes=-10", 100)).toEqual({ start: 90, end: 99, invalid: false });
     expect(parseByteRange("bytes=150-200", 100)).toEqual({ invalid: true });
     expect(parseByteRange("items=0-5", 100)).toEqual({ invalid: true });
+  });
+
+  it("enforces strict CORS origin allowlist", () => {
+    expect(isAllowedOrigin("http://127.0.0.1:4179")).toBe(true);
+    expect(isAllowedOrigin("http://localhost:3000")).toBe(true);
+    expect(isAllowedOrigin("https://app.edgeever.org")).toBe(true);
+    expect(isAllowedOrigin("edgeever://desktop")).toBe(true);
+    expect(isAllowedOrigin("https://my.edgeever.site", ["https://my.edgeever.site"])).toBe(true);
+    expect(isAllowedOrigin("https://evil.example.com")).toBe(false);
+    expect(isAllowedOrigin("null")).toBe(false);
   });
 });
 
@@ -78,7 +90,10 @@ describe("bridge-server HTTP endpoints", () => {
     );
     await writeFile(path.join(webDir, "index.html"), "<!doctype html><h1>Clock</h1>");
 
-    server = createBridgeServer({ dirs: [tmpWorkshop] });
+    server = createBridgeServer({
+      dirs: [tmpWorkshop],
+      allowedOrigins: ["https://selfhosted.edgeever.test"],
+    });
     await new Promise<void>((resolve) => {
       server.listen(0, "127.0.0.1", () => resolve());
     });
@@ -137,5 +152,34 @@ describe("bridge-server HTTP endpoints", () => {
       req.end();
     });
     expect(traversalStatus).toBe(403);
+
+    // Reject untrusted cross-origin browser requests while echoing allowlisted origins
+    const evilRes = await fetch(`${baseUrl}/api/wallpapers`, {
+      headers: { Origin: "https://evil.example.com" },
+    });
+    expect(evilRes.status).toBe(403);
+    expect(evilRes.headers.get("access-control-allow-origin")).toBeNull();
+
+    const allowedRes = await fetch(`${baseUrl}/health`, {
+      headers: { Origin: "https://selfhosted.edgeever.test" },
+    });
+    expect(allowedRes.status).toBe(200);
+    expect(allowedRes.headers.get("access-control-allow-origin")).toBe(
+      "https://selfhosted.edgeever.test",
+    );
+    expect(allowedRes.headers.get("vary")).toContain("Origin");
+
+    // Verify client bridge-source routes all requests through host context.network.fetch
+    const hostFetch = vi.fn((input: string, init?: RequestInit & { transport?: string }) =>
+      fetch(input, init),
+    );
+    const healthInfo = await checkBridgeHealth(hostFetch, baseUrl);
+    expect(healthInfo?.ok).toBe(true);
+    expect(hostFetch).toHaveBeenCalledWith(
+      `${baseUrl}/health`,
+      expect.objectContaining({ method: "GET", transport: "direct" }),
+    );
+    const fetched = await fetchBridgeWallpapers(hostFetch, baseUrl);
+    expect(fetched.items).toHaveLength(2);
   });
 });

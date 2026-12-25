@@ -399,8 +399,39 @@ function encodeMediaPath(id, relFile) {
   return `/media/${encodeURIComponent(id)}/${encodedRel}`;
 }
 
+export function isAllowedOrigin(origin, extraAllowedOrigins = []) {
+  if (!origin || typeof origin !== "string") return false;
+  const trimmed = origin.trim();
+  if (!trimmed || trimmed === "null") return false;
+
+  const extraSet = new Set(
+    extraAllowedOrigins
+      .filter((item) => typeof item === "string" && item.trim())
+      .map((item) => item.trim().replace(/\/+$/, "").toLowerCase()),
+  );
+  if (extraSet.has(trimmed.replace(/\/+$/, "").toLowerCase())) {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const protocol = parsed.protocol.toLowerCase();
+    const host = parsed.hostname.toLowerCase();
+    if (protocol === "edgeever:" || protocol === "app:") return true;
+    if (protocol !== "http:" && protocol !== "https:") return false;
+    if (host === "127.0.0.1" || host === "localhost") return true;
+    if (protocol === "https:" && (host === "edgeever.org" || host.endsWith(".edgeever.org"))) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function createBridgeServer(options = {}) {
   const explicitDirs = options.dirs || [];
+  const extraAllowedOrigins = options.allowedOrigins || [];
   let cachedScan = null;
   let lastScanMs = 0;
 
@@ -417,10 +448,26 @@ export function createBridgeServer(options = {}) {
   }
 
   return http.createServer(async (req, res) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "*");
-    res.setHeader("Access-Control-Allow-Private-Network", "true");
+    res.setHeader("Vary", "Origin");
+    const originHeader = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+
+    if (originHeader) {
+      if (!isAllowedOrigin(originHeader, extraAllowedOrigins)) {
+        res.writeHead(403, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(
+          JSON.stringify({
+            error: "Origin not allowed. Pass --allow-origin <your-edgeever-origin> when starting bridge.",
+          }),
+        );
+        return;
+      }
+      res.setHeader("Access-Control-Allow-Origin", originHeader);
+      res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Range, Content-Type");
+      if (req.headers["access-control-request-private-network"] === "true") {
+        res.setHeader("Access-Control-Allow-Private-Network", "true");
+      }
+    }
 
     if (req.method === "OPTIONS") {
       res.writeHead(204);
@@ -457,7 +504,7 @@ export function createBridgeServer(options = {}) {
         JSON.stringify({
           ok: true,
           service: "edgeever-wallpaper-engine-bridge",
-          version: "1.0.0",
+          version: "1.0.1",
           workshopDirs: lib.workshopDirs,
           count: lib.items.length,
         }),
@@ -575,11 +622,14 @@ export function createBridgeServer(options = {}) {
 
 function parseCliArgs(argv) {
   const dirs = [];
+  const allowedOrigins = [];
   let port = Number(process.env.PORT || DEFAULT_PORT);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--dir" && argv[i + 1]) {
       dirs.push(argv[++i]);
+    } else if (arg === "--allow-origin" && argv[i + 1]) {
+      allowedOrigins.push(argv[++i]);
     } else if (arg === "--port" && argv[i + 1]) {
       const parsed = Number(argv[++i]);
       if (Number.isFinite(parsed) && parsed > 0 && parsed < 65536) port = parsed;
@@ -590,18 +640,30 @@ function parseCliArgs(argv) {
       if (part.trim()) dirs.push(part.trim());
     }
   }
-  return { dirs, port };
+  if (process.env.BRIDGE_ALLOWED_ORIGINS) {
+    for (const part of process.env.BRIDGE_ALLOWED_ORIGINS.split(/[;,]/)) {
+      if (part.trim()) allowedOrigins.push(part.trim());
+    }
+  }
+  return { dirs, allowedOrigins, port };
 }
 
 const isMain =
   process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 
 if (isMain) {
-  const { dirs, port } = parseCliArgs(process.argv.slice(2));
-  const server = createBridgeServer({ dirs });
+  const { dirs, allowedOrigins, port } = parseCliArgs(process.argv.slice(2));
+  const server = createBridgeServer({ dirs, allowedOrigins });
   server.listen(port, DEFAULT_HOST, async () => {
     const found = await discoverWorkshopDirs(dirs);
     console.log(`EdgeEver Wallpaper Engine local bridge running on http://${DEFAULT_HOST}:${port}`);
+    if (allowedOrigins.length > 0) {
+      console.log(`Extra allowed CORS origins: ${allowedOrigins.join(", ")}`);
+    } else {
+      console.log(
+        "Allowed CORS origins: loopback (127.0.0.1/localhost), edgeever://, and https://*.edgeever.org (pass --allow-origin <origin> for self-hosted domains).",
+      );
+    }
     if (found.length > 0) {
       console.log("Detected Wallpaper Engine workshop directories:");
       for (const d of found) console.log(`  - ${d}`);

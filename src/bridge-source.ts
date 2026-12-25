@@ -1,5 +1,6 @@
 import {
   normalizeBridgeUrl,
+  type PluginNetworkFetch,
   type RenderKind,
   type WallpaperItem,
   type WallpaperType,
@@ -27,12 +28,17 @@ interface RawBridgeWallpaper {
   mediaPath?: string | null;
 }
 
-async function fetchJsonWithTimeout<T>(url: string, timeoutMs: number): Promise<T> {
+async function fetchJsonWithTimeout<T>(
+  networkFetch: PluginNetworkFetch,
+  url: string,
+  timeoutMs: number,
+): Promise<T> {
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timer = setTimeout(() => controller?.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
+    const res = await networkFetch(url, {
       method: "GET",
+      transport: "direct",
       signal: controller?.signal,
       cache: "no-store",
     });
@@ -46,9 +52,11 @@ async function fetchJsonWithTimeout<T>(url: string, timeoutMs: number): Promise<
 }
 
 export async function checkBridgeHealth(
+  networkFetch: PluginNetworkFetch | undefined,
   rawBridgeUrl: string,
   timeoutMs = 1500,
 ): Promise<BridgeHealthInfo | null> {
+  if (!networkFetch) return null;
   const baseUrl = normalizeBridgeUrl(rawBridgeUrl);
   try {
     const data = await fetchJsonWithTimeout<{
@@ -56,7 +64,7 @@ export async function checkBridgeHealth(
       service?: string;
       workshopDirs?: string[];
       count?: number;
-    }>(`${baseUrl}/health`, timeoutMs);
+    }>(networkFetch, `${baseUrl}/health`, timeoutMs);
     if (!data || data.ok !== true || data.service !== "edgeever-wallpaper-engine-bridge") {
       return null;
     }
@@ -72,15 +80,19 @@ export async function checkBridgeHealth(
 }
 
 export async function fetchBridgeWallpapers(
+  networkFetch: PluginNetworkFetch | undefined,
   rawBridgeUrl: string,
   refresh = false,
 ): Promise<{ workshopDirs: string[]; items: WallpaperItem[] }> {
+  if (!networkFetch) {
+    throw new Error("当前宿主环境未提供 context.network.fetch，无法连接本地桥接服务。");
+  }
   const baseUrl = normalizeBridgeUrl(rawBridgeUrl);
   const suffix = refresh ? "?refresh=1" : "";
   const data = await fetchJsonWithTimeout<{
     workshopDirs?: string[];
     wallpapers?: RawBridgeWallpaper[];
-  }>(`${baseUrl}/api/wallpapers${suffix}`, 8000);
+  }>(networkFetch, `${baseUrl}/api/wallpapers${suffix}`, 8000);
 
   const rawList = Array.isArray(data.wallpapers) ? data.wallpapers : [];
   const items: WallpaperItem[] = rawList.map((raw) => {

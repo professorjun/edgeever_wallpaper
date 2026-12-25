@@ -244,11 +244,14 @@ const plugin: EdgeEverPlugin = {
     };
 
     const loadFromBridge = async (refresh = false, quiet = false): Promise<boolean> => {
-      const health = await checkBridgeHealth(settings.bridgeUrl);
+      const networkFetch = context.network?.fetch;
+      const health = await checkBridgeHealth(networkFetch, settings.bridgeUrl);
       bridgeHealth = health;
       if (!health) {
         if (!quiet) {
-          error = `未检测到本地桥接服务（${settings.bridgeUrl}）。如需使用桥接，请先运行 npm run bridge，或直接点击「选择 431960 目录」。`;
+          error = !networkFetch
+            ? "当前 EdgeEver 环境未授予 network 权限，请直接使用「选择 431960 目录」。"
+            : `未检测到本地桥接服务（${settings.bridgeUrl}）。如需使用桥接，请先运行 npm run bridge，或直接点击「选择 431960 目录」。`;
           notify();
         }
         return false;
@@ -257,7 +260,7 @@ const plugin: EdgeEverPlugin = {
       error = null;
       notify();
       try {
-        const res = await fetchBridgeWallpapers(settings.bridgeUrl, refresh);
+        const res = await fetchBridgeWallpapers(networkFetch, settings.bridgeUrl, refresh);
         if (disposed) return false;
         items = res.items;
         activeSource = "bridge";

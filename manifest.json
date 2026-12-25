@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "com.edgeever.wallpaper-engine",
   "name": "Wallpaper Engine Background",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "apiVersion": "2",
   "settingsUi": "host",
   "description": "Use your subscribed Steam Wallpaper Engine wallpapers as live or static EdgeEver backgrounds. Supports zero-setup browser folder picking plus an optional local bridge for auto-discovery, streaming video, and HTML web wallpapers.",
@@ -15,7 +15,7 @@
   "author": "LWY",
   "entry": "./main.js",
   "platforms": ["web", "desktop"],
-  "permissions": ["ui:commands", "ui:navigation", "ui:notices", "ui:panels", "storage"],
+  "permissions": ["ui:commands", "ui:navigation", "ui:notices", "ui:panels", "storage", "network"],
   "networkHosts": ["127.0.0.1", "localhost"],
   "settings": {
     "fields": [

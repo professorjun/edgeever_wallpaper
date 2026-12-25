@@ -39,12 +39,13 @@ function normalizeBridgeUrl(raw) {
 }
 
 // src/bridge-source.ts
-async function fetchJsonWithTimeout(url, timeoutMs) {
+async function fetchJsonWithTimeout(networkFetch, url, timeoutMs) {
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timer = setTimeout(() => controller?.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
+    const res = await networkFetch(url, {
       method: "GET",
+      transport: "direct",
       signal: controller?.signal,
       cache: "no-store"
     });
@@ -56,10 +57,11 @@ async function fetchJsonWithTimeout(url, timeoutMs) {
     clearTimeout(timer);
   }
 }
-async function checkBridgeHealth(rawBridgeUrl, timeoutMs = 1500) {
+async function checkBridgeHealth(networkFetch, rawBridgeUrl, timeoutMs = 1500) {
+  if (!networkFetch) return null;
   const baseUrl = normalizeBridgeUrl(rawBridgeUrl);
   try {
-    const data = await fetchJsonWithTimeout(`${baseUrl}/health`, timeoutMs);
+    const data = await fetchJsonWithTimeout(networkFetch, `${baseUrl}/health`, timeoutMs);
     if (!data || data.ok !== true || data.service !== "edgeever-wallpaper-engine-bridge") {
       return null;
     }
@@ -73,10 +75,13 @@ async function checkBridgeHealth(rawBridgeUrl, timeoutMs = 1500) {
     return null;
   }
 }
-async function fetchBridgeWallpapers(rawBridgeUrl, refresh = false) {
+async function fetchBridgeWallpapers(networkFetch, rawBridgeUrl, refresh = false) {
+  if (!networkFetch) {
+    throw new Error("\u5F53\u524D\u5BBF\u4E3B\u73AF\u5883\u672A\u63D0\u4F9B context.network.fetch\uFF0C\u65E0\u6CD5\u8FDE\u63A5\u672C\u5730\u6865\u63A5\u670D\u52A1\u3002");
+  }
   const baseUrl = normalizeBridgeUrl(rawBridgeUrl);
   const suffix = refresh ? "?refresh=1" : "";
-  const data = await fetchJsonWithTimeout(`${baseUrl}/api/wallpapers${suffix}`, 8e3);
+  const data = await fetchJsonWithTimeout(networkFetch, `${baseUrl}/api/wallpapers${suffix}`, 8e3);
   const rawList = Array.isArray(data.wallpapers) ? data.wallpapers : [];
   const items = rawList.map((raw) => {
     const previewUrl = raw.previewPath && raw.previewPath.startsWith("/media/") ? `${baseUrl}${raw.previewPath}` : null;
@@ -1417,11 +1422,12 @@ var plugin = {
       }
     };
     const loadFromBridge = async (refresh = false, quiet = false) => {
-      const health = await checkBridgeHealth(settings.bridgeUrl);
+      const networkFetch = context.network?.fetch;
+      const health = await checkBridgeHealth(networkFetch, settings.bridgeUrl);
       bridgeHealth = health;
       if (!health) {
         if (!quiet) {
-          error = `\u672A\u68C0\u6D4B\u5230\u672C\u5730\u6865\u63A5\u670D\u52A1\uFF08${settings.bridgeUrl}\uFF09\u3002\u5982\u9700\u4F7F\u7528\u6865\u63A5\uFF0C\u8BF7\u5148\u8FD0\u884C npm run bridge\uFF0C\u6216\u76F4\u63A5\u70B9\u51FB\u300C\u9009\u62E9 431960 \u76EE\u5F55\u300D\u3002`;
+          error = !networkFetch ? "\u5F53\u524D EdgeEver \u73AF\u5883\u672A\u6388\u4E88 network \u6743\u9650\uFF0C\u8BF7\u76F4\u63A5\u4F7F\u7528\u300C\u9009\u62E9 431960 \u76EE\u5F55\u300D\u3002" : `\u672A\u68C0\u6D4B\u5230\u672C\u5730\u6865\u63A5\u670D\u52A1\uFF08${settings.bridgeUrl}\uFF09\u3002\u5982\u9700\u4F7F\u7528\u6865\u63A5\uFF0C\u8BF7\u5148\u8FD0\u884C npm run bridge\uFF0C\u6216\u76F4\u63A5\u70B9\u51FB\u300C\u9009\u62E9 431960 \u76EE\u5F55\u300D\u3002`;
           notify();
         }
         return false;
@@ -1430,7 +1436,7 @@ var plugin = {
       error = null;
       notify();
       try {
-        const res = await fetchBridgeWallpapers(settings.bridgeUrl, refresh);
+        const res = await fetchBridgeWallpapers(networkFetch, settings.bridgeUrl, refresh);
         if (disposed) return false;
         items = res.items;
         activeSource = "bridge";
