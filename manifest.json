@@ -1,0 +1,227 @@
+{
+  "type": "plugin",
+  "id": "com.edgeever.wallpaper-engine",
+  "name": "Wallpaper Engine Background",
+  "version": "1.0.0",
+  "apiVersion": "2",
+  "settingsUi": "host",
+  "description": "Use your subscribed Steam Wallpaper Engine wallpapers as live or static EdgeEver backgrounds. Supports zero-setup browser folder picking plus an optional local bridge for auto-discovery, streaming video, and HTML web wallpapers.",
+  "locales": {
+    "zh-CN": {
+      "name": "Wallpaper Engine 订阅壁纸背景",
+      "description": "直接选择 Steam Wallpaper Engine 订阅目录中的动态视频、网页、静态图或场景封面作为 EdgeEver 工作区壁纸。支持纯浏览器零后台开箱即用，也兼容可选本地桥接自动发现与流式播放。"
+    }
+  },
+  "author": "LWY",
+  "entry": "./main.js",
+  "platforms": ["web", "desktop"],
+  "permissions": ["ui:commands", "ui:navigation", "ui:notices", "ui:panels", "storage"],
+  "networkHosts": ["127.0.0.1", "localhost"],
+  "settings": {
+    "fields": [
+      {
+        "key": "source_mode",
+        "type": "select",
+        "label": "Wallpaper source mode",
+        "description": "Auto connects to the optional local bridge if running, otherwise uses browser folder access.",
+        "default": "auto",
+        "options": [
+          { "value": "auto", "label": "Auto (Prefer local bridge, fallback to folder)" },
+          { "value": "local", "label": "Browser folder only (No background service)" },
+          { "value": "bridge", "label": "Local bridge only (127.0.0.1)" }
+        ],
+        "locales": {
+          "zh-CN": {
+            "label": "壁纸库读取模式",
+            "description": "自动模式会优先检测可选本地桥接服务，未启动时无缝使用浏览器目录选择模式。",
+            "options": {
+              "auto": "自动（优先本地桥接，否则浏览器目录）",
+              "local": "仅浏览器选择目录（零后台程序）",
+              "bridge": "仅本地桥接服务（127.0.0.1）"
+            }
+          }
+        }
+      },
+      {
+        "key": "bridge_url",
+        "type": "text",
+        "label": "Optional local bridge URL",
+        "description": "Loopback address of the optional local Wallpaper Engine bridge script (must be 127.0.0.1 or localhost).",
+        "default": "http://127.0.0.1:41960",
+        "locales": {
+          "zh-CN": {
+            "label": "本地桥接服务地址（可选）",
+            "description": "运行附带 bridge 脚本时的本机回环地址，出于安全限制仅允许 127.0.0.1 或 localhost。"
+          }
+        }
+      },
+      {
+        "key": "fit_mode",
+        "type": "select",
+        "label": "Wallpaper fit mode",
+        "description": "Choose whether the wallpaper fills the viewport or stays fully visible.",
+        "default": "cover",
+        "options": [
+          { "value": "cover", "label": "Cover (Fill viewport)" },
+          { "value": "contain", "label": "Contain (Show full frame)" }
+        ],
+        "locales": {
+          "zh-CN": {
+            "label": "壁纸填充方式",
+            "description": "选择铺满裁切或完整显示壁纸画面。",
+            "options": {
+              "cover": "铺满裁切（推荐）",
+              "contain": "完整显示"
+            }
+          }
+        }
+      },
+      {
+        "key": "backdrop_dim",
+        "type": "number",
+        "label": "Backdrop darkening (%)",
+        "description": "Darkens the wallpaper slightly so workspace text stays legible.",
+        "default": 18,
+        "min": 0,
+        "max": 75,
+        "step": 1,
+        "locales": {
+          "zh-CN": {
+            "label": "壁纸压暗遮罩（%）",
+            "description": "适当压暗底层壁纸，确保笔记正文与侧栏清晰易读（0% 原图 — 75% 深暗）。"
+          }
+        }
+      },
+      {
+        "key": "backdrop_blur",
+        "type": "number",
+        "label": "Wallpaper blur (px)",
+        "description": "Optional soft blur directly on the wallpaper layer.",
+        "default": 0,
+        "min": 0,
+        "max": 24,
+        "step": 1,
+        "locales": {
+          "zh-CN": {
+            "label": "壁纸柔和模糊（px）",
+            "description": "对底层壁纸本身施加轻微景深虚化（0px 清晰原画 — 24px 柔和虚化）。"
+          }
+        }
+      },
+      {
+        "key": "panel_opacity",
+        "type": "number",
+        "label": "Workspace panel opacity (%)",
+        "description": "Controls EdgeEver pane translucency when Liquid Glass is not active.",
+        "default": 72,
+        "min": 10,
+        "max": 95,
+        "step": 1,
+        "locales": {
+          "zh-CN": {
+            "label": "工作区面板不透明度（%）",
+            "description": "单独使用本插件时调节三栏半透明程度（与液态玻璃共存时自动让位给液态玻璃）。"
+          }
+        }
+      },
+      {
+        "key": "panel_blur",
+        "type": "number",
+        "label": "Workspace frosted blur (px)",
+        "description": "Backdrop blur applied to workspace panels when Liquid Glass is not active.",
+        "default": 12,
+        "min": 0,
+        "max": 24,
+        "step": 1,
+        "locales": {
+          "zh-CN": {
+            "label": "工作区面板毛玻璃模糊（px）",
+            "description": "单独使用本插件时调节三栏毛玻璃模糊半径（与液态玻璃共存时自动让位）。"
+          }
+        }
+      },
+      {
+        "key": "video_muted",
+        "type": "boolean",
+        "label": "Mute video wallpapers",
+        "description": "Keep video wallpapers muted by default for distraction-free writing.",
+        "default": true,
+        "locales": {
+          "zh-CN": {
+            "label": "视频壁纸默认静音",
+            "description": "默认静音播放动态视频壁纸，避免打扰写作与阅读。"
+          }
+        }
+      },
+      {
+        "key": "video_volume",
+        "type": "number",
+        "label": "Video wallpaper volume (%)",
+        "description": "Playback volume when video wallpapers are unmuted.",
+        "default": 25,
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "locales": {
+          "zh-CN": {
+            "label": "视频壁纸音量（%）",
+            "description": "关闭静音时视频壁纸的播放音量。"
+          }
+        }
+      },
+      {
+        "key": "video_playback_rate",
+        "type": "select",
+        "label": "Video playback speed",
+        "description": "Adjust dynamic video wallpaper speed.",
+        "default": "1",
+        "options": [
+          { "value": "0.5", "label": "0.5x (Slow ambient)" },
+          { "value": "0.75", "label": "0.75x (Calm)" },
+          { "value": "1", "label": "1.0x (Original)" },
+          { "value": "1.25", "label": "1.25x" },
+          { "value": "1.5", "label": "1.5x" }
+        ],
+        "locales": {
+          "zh-CN": {
+            "label": "视频壁纸播放倍速",
+            "description": "调节动态壁纸的播放节奏，0.5x/0.75x 更适合静态沉浸氛围。",
+            "options": {
+              "0.5": "0.5x（舒缓慢放）",
+              "0.75": "0.75x（轻柔）",
+              "1": "1.0x（原速）",
+              "1.25": "1.25x",
+              "1.5": "1.5x"
+            }
+          }
+        }
+      },
+      {
+        "key": "pause_when_unfocused",
+        "type": "boolean",
+        "label": "Pause video when window is unfocused",
+        "description": "Automatically pause video wallpapers when EdgeEver is in the background to save GPU/battery.",
+        "default": true,
+        "locales": {
+          "zh-CN": {
+            "label": "失焦或切后台自动暂停视频",
+            "description": "当切换至其他窗口或隐藏标签页时自动暂停动态视频，显著降低 GPU 与电量占用。"
+          }
+        }
+      },
+      {
+        "key": "show_mature",
+        "type": "boolean",
+        "label": "Show Mature-rated wallpapers",
+        "description": "Include items marked as Mature in project.json inside the wallpaper picker.",
+        "default": false,
+        "locales": {
+          "zh-CN": {
+            "label": "显示 Mature（成人分级）壁纸",
+            "description": "默认隐藏 project.json 中标记为 Mature 的壁纸条目，需要时可在此开启。"
+          }
+        }
+      }
+    ]
+  }
+}

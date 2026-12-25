@@ -1,0 +1,21 @@
+{
+  "name": "edgeever-wallpaper-engine",
+  "version": "1.0.0",
+  "author": "LWY",
+  "private": true,
+  "type": "module",
+  "description": "EdgeEver plugin for picking and displaying subscribed Steam Wallpaper Engine wallpapers (Video, Image, Web, and Scene previews).",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev-server.mjs",
+    "bridge": "node scripts/bridge-server.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}
